@@ -1,6 +1,6 @@
 # Backlog — football-graphs
 
-Prefix: FBALL · Next ID: 23 · Schema: v1
+Prefix: FBALL · Next ID: 24 · Schema: v1
 
 A visualization of an American football game: one axis shows the position of
 the ball, the other time, either clock time or the play number. So far there
@@ -210,6 +210,7 @@ fix what they find.
 - **Size:** session
 - **Depends on:** none
 - **Tags:** web, exploration
+- **Commits:** 997af13
 
 The clock panel (07176a9, e2b54c8) draws each play's duration as a bar
 colored by what stopped the clock. It doesn't work well. The colors are hard
@@ -257,6 +258,23 @@ Ideas to try:
   late-game clock management, compared side by side
 - [ ] A decision on what replaces or changes the clock panel, written up as
   new items
+
+### Notes
+- 2026-12-18: Decided against the time-remaining line: across a game it is
+  too close to straight to show anything. The last couple of minutes are
+  what matter, but zooming on them puts the chart in an awkward shape.
+  Tried coloring the part of each play's column the bar doesn't fill, so
+  short plays show the most color: worse. Then kept the bars, in plain
+  gray, and marked what stopped the clock under each play's down. Of four
+  ways to mark it (letters, 2–3-letter abbreviations running downward,
+  symbols, colored dots), symbols read best; the dots couldn't tell a
+  team-colored timeout from an incomplete pass. Built in 997af13: a
+  triangle in the calling team's color for a timeout, an x for an
+  incomplete pass, a sideways triangle for out of bounds, a yellow square
+  for a penalty, a green diamond for a score, a pink bar for the two-minute
+  warning; nothing for the clock running, a change of possession or the end
+  of a quarter, which the graph already shows. The tooltip covers each
+  play's whole column. Win probability split out as FBALL-23.
 
 ## [FBALL-20] Make turnovers stand out
 
@@ -321,3 +339,23 @@ kickoff, a penalty, the clock panel. The README needs it as an image (an SVG
 or PNG in the repo), so the annotated chart is probably made once and used
 in both. Choosing the game is part of the work: a close one, with a turnover
 and some late clock management, shows the most.
+
+## [FBALL-23] Show win probability
+
+- **Status:** idea
+- **Priority:** unknown
+- **Size:** session
+- **Depends on:** none
+- **Tags:** web, data
+- **Related:** FBALL-19
+
+A thin win-probability line for the game, to show when the game is decided
+and when the clock starts to matter. nflverse has `wp`, the possession
+team's chance of winning before each play. It is filled in for both 2018
+and 2026, so it only needs to be added to `game_data` and drawn.
+
+To decide: whose probability to draw (the home team's is the usual choice,
+converting from `posteam`), and where it goes, as its own small panel or on
+a secondary axis of the clock panel. Adding a field to `game_data` changes
+what the build writes, so every season in the `games` release needs
+rebuilding before a page that reads it is deployed.
