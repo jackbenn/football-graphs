@@ -205,7 +205,7 @@ fix what they find.
 
 ## [FBALL-19] Rethink the clock panel for clock management
 
-- **Status:** question
+- **Status:** done
 - **Priority:** unknown
 - **Size:** session
 - **Depends on:** none
