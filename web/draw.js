@@ -28,7 +28,9 @@ const SYMBOLS = {kickoff: d3.symbol(d3.symbolStar, 110),
 const LEGEND = [{label: 'kickoff', symbol: SYMBOLS.kickoff},
                 {label: '1st down', symbol: SYMBOLS.first_down},
                 {label: 'run', dash: SOLID}, {label: 'pass', dash: DOTTED},
-                {label: 'kick', dash: DASHED}, {label: 'penalty', dash: DASHDOT}];
+                {label: 'kick', dash: DASHED}, {label: 'penalty', dash: DASHDOT},
+                {label: 'line to gain', gain: true}];
+const GAIN = {opacity: 0.35, width: 2};    // the line to gain, faint in the offense's color
 
 // what stopped the clock after each play, as the legend shows it: game_data's
 // reasons, each with a symbol drawn under the play's down, but the kicks and
@@ -86,6 +88,7 @@ export function drawGame(svg, game) {
     .attr('y1', y(0)).attr('y2', y(100))
     .attr('stroke', 'black').attr('stroke-width', q => q.quarter === 3 ? 1.5 : 1);
 
+  drawLineToGain(svg, game, x, y, target);
   svg.append('g').selectAll('line')
     .data(game.segments)
     .join('line')
@@ -143,7 +146,7 @@ export function drawGame(svg, game) {
     .data(LEGEND.slice().reverse())
     .join('g');
   let right = 0;
-  legend.each(function ({label, symbol, dash}) {
+  legend.each(function ({label, symbol, dash, gain}) {
     const item = d3.select(this);
     const text = item.append('text').attr('class', 'legend').attr('text-anchor', 'end')
       .attr('dominant-baseline', 'central').attr('x', right).text(label);
@@ -155,7 +158,8 @@ export function drawGame(svg, game) {
     } else {
       item.append('line')
         .attr('x1', right - width - 30).attr('x2', right - width - 6)
-        .attr('stroke', 'black').attr('stroke-width', 1).attr('stroke-dasharray', dash);
+        .attr('stroke', 'black').attr('stroke-width', gain ? GAIN.width : 1)
+        .attr('stroke-opacity', gain ? GAIN.opacity : 1).attr('stroke-dasharray', dash);
       right -= width + 46;
     }
   });
@@ -217,6 +221,35 @@ function drawDetails(svg, game, x, legendLeft) {
     show(pinned, pinned !== null);
   });
   show(null);
+}
+
+// the line to gain for each series of downs: a faint line in the offense's
+// color from just before the first down, where the previous play's line would
+// end, to just past the series' last play. Each play's
+// own line is its ball position plus its distance, toward the goal the offense
+// drives at, so a penalty that keeps the line keeps it here too, and goal to
+// go puts it at the goal line. Consecutive plays by one offense with the same
+// line are one series; a kick, a try or a change of possession ends it.
+function drawLineToGain(svg, game, x, y, target) {
+  const series = [];
+  let before = null;    // the play before, if it had a down
+  for (const p of game.plays) {
+    if (p.down === null) { before = null; continue; }
+    const toward = target[p.offense] === 100 ? 1 : -1;
+    const line = Math.max(0, Math.min(100, p.y + toward * p.distance));
+    const last = series.at(-1);
+    if (before && last.end === before.play && last.offense === p.offense && last.line === line)
+      last.end = p.play;
+    else series.push({color: p.color, offense: p.offense, line, start: p.play, end: p.play});
+    before = p;
+  }
+  svg.append('g').selectAll('line')
+    .data(series)
+    .join('line')
+    .attr('x1', s => x(s.start - 0.4)).attr('x2', s => x(s.end + 0.6))
+    .attr('y1', s => y(s.line)).attr('y2', s => y(s.line))
+    .attr('stroke', s => s.color).attr('stroke-opacity', GAIN.opacity)
+    .attr('stroke-width', GAIN.width);
 }
 
 // each team's score, a step after each play that scores, so that a touchdown and
