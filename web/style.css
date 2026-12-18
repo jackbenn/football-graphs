@@ -101,8 +101,15 @@ svg.game .details.hint {
 
 .clock-legend .swatch {
   flex: none;
-  width: 0.8em;
-  height: 0.8em;
+  width: 1.1em;
+  height: 1.1em;
+}
+
+.clock-legend .note {
+  max-width: 18em;
+  margin: 0;
+  font-size: 0.85em;
+  color: var(--muted);
 }
 
 .picker {

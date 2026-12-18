@@ -1,16 +1,19 @@
 // Drawing a game from its game_data JSON with D3: the port of draw_game in
 // src/football_graphs/plot.py, by play number, with above it each team's score,
 // and below it each play's down, in the offense's color, over a bar hanging down
-// for the clock time it took, colored by what stopped the clock.
+// for the clock time it took, with a symbol between them for what stopped the
+// clock.
 
-const WIDTH = 1250, HEIGHT = 640;
+const WIDTH = 1250, HEIGHT = 654;
 const MARGIN = {right: 34, left: 52};    // and web/style.css indents to MARGIN.left
 // the panels, top to bottom, in pixels, with the play details and the game
-// graph's legend between the first two and the downs between the last two
+// graph's legend between the first two, and the downs and the clock's marks
+// between the last two
 const SCORE = {top: 44, bottom: 134};
 const GAME = {top: 182, bottom: 510};
 const DOWNS = 526;
-const CLOCK = {top: 540, bottom: 620, most: 60};    // and the clock panel's bottom in seconds
+const MARKS = 541;
+const CLOCK = {top: 550, bottom: 630, most: 60};    // and the clock panel's bottom in seconds
 
 // dash pattern for the play that starts at each point, as in plot.py's STYLES
 const SOLID = null, DOTTED = '1.5 2.5', DASHED = '6 3', DASHDOT = '8 3 1.5 3';
@@ -27,22 +30,31 @@ const LEGEND = [{label: 'kickoff', symbol: SYMBOLS.kickoff},
                 {label: 'run', dash: SOLID}, {label: 'pass', dash: DOTTED},
                 {label: 'kick', dash: DASHED}, {label: 'penalty', dash: DASHDOT}];
 
-// what stopped the clock after each play, in groups of like reasons with like
-// colors, as the legend shows them: game_data's reasons, with the kicks and
-// turnovers together as changes of possession, and the two-minute warning with
-// the end of the quarter
+// what stopped the clock after each play, as the legend shows it: game_data's
+// reasons, each with a symbol drawn under the play's down, but the kicks and
+// turnovers together as changes of possession. The clock running, a change of
+// possession and the end of a quarter have no symbol: the first is the usual
+// case, and the game graph already shows the other two.
+// A timeout's triangle is in the color of the team that called it.
+const MARK = '#55534e';    // the symbols' color, but for a timeout's
 const STOPS = [
-  [{label: 'clock kept running', color: '#c2c0ba', stops: ['running']},
-   {label: 'change of possession', color: '#7a7871', stops: ['kick', 'turnover']}],
-  [{label: 'incomplete pass', color: '#1c5cab', stops: ['incomplete']},
-   {label: 'out of bounds', color: '#6da7ec', stops: ['out_of_bounds']}],
-  [{label: 'timeout', color: '#d95926', stops: ['timeout']},
-   {label: 'two-minute warning or end of quarter', color: '#e87ba4',
-    stops: ['two_minute_warning', 'quarter_end']},
-   {label: 'penalty', color: '#eda100', stops: ['penalty']}],
-  [{label: 'score', color: '#199e70', stops: ['score']}],
+  {label: 'timeout', stops: ['timeout'],
+   symbol: d3.symbol(d3.symbolTriangle, 30), rotate: 180, fill: MARK},
+  {label: 'incomplete pass', stops: ['incomplete'],
+   symbol: d3.symbol(d3.symbolX, 28), stroke: MARK},
+  {label: 'out of bounds', stops: ['out_of_bounds'],
+   symbol: d3.symbol(d3.symbolTriangle2, 26), rotate: 90, stroke: MARK},
+  {label: 'penalty', stops: ['penalty'],
+   symbol: d3.symbol(d3.symbolSquare, 26), fill: '#eda100'},
+  {label: 'score', stops: ['score'],
+   symbol: d3.symbol(d3.symbolDiamond, 34), fill: '#199e70'},
+  {label: 'two-minute warning', stops: ['two_minute_warning'], bar: '#e87ba4'},
+  {label: 'end of quarter', stops: ['quarter_end']},
+  {label: 'change of possession', stops: ['kick', 'turnover']},
+  {label: 'clock kept running', stops: ['running']},
 ];
-const STOP = Object.fromEntries(STOPS.flat().flatMap(item => item.stops.map(stop => [stop, item])));
+const STOP = Object.fromEntries(STOPS.flatMap(item => item.stops.map(stop => [stop, item])));
+const BAR = '#9d9b95';    // the clock bars
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
                 'August', 'September', 'October', 'November', 'December'];
@@ -246,8 +258,7 @@ function drawScore(svg, game, x) {
 }
 
 // a bar for each play of the clock time it took, hanging down to at most
-// CLOCK.most seconds, in the color of what stopped the clock, with the quarters
-// marked as above
+// CLOCK.most seconds, with the quarters marked as above
 function drawClock(svg, game, x) {
   const y = d3.scaleLinear([0, CLOCK.most], [CLOCK.top, CLOCK.bottom]).clamp(true);
   const width = Math.max(1, x(1) - x(0) - 1.5);
@@ -278,16 +289,35 @@ function drawClock(svg, game, x) {
     .attr('text-anchor', 'end').attr('dominant-baseline', 'central').attr('class', 'axis-title')
     .text('down');
 
-  const clock = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  const plays = game.plays.filter(p => p.duration !== null);
   svg.append('g').selectAll('rect')
-    .data(game.plays.filter(p => p.duration !== null))
+    .data(plays)
     .join('rect')
     .attr('x', p => x(p.play) - width / 2).attr('width', width)
     .attr('y', CLOCK.top).attr('height', p => y(p.duration) - CLOCK.top)
-    .attr('fill', p => STOP[p.stop].color)
+    .attr('fill', BAR);
+
+  // what stopped the clock, under the down; a timeout's in the calling team's color
+  const team = p => p.stop === 'timeout' && p.timeouts.length ? game.teams[p.timeouts[0]].color : null;
+  svg.append('g').selectAll('g')
+    .data(plays.filter(p => STOP[p.stop].symbol || STOP[p.stop].bar))
+    .join('g')
+    .attr('transform', p => `translate(${x(p.play)},${MARKS})`)
+    .each(function (p) { drawStop(d3.select(this), STOP[p.stop], team(p)); });
+
+  // the clock time and what stopped the clock, on hovering anywhere in a play's
+  // column of the symbols and the bars, so the short bars are as easy to find as the long
+  const clock = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  svg.append('g').selectAll('rect')
+    .data(plays)
+    .join('rect')
+    .attr('x', p => x(p.play) - (x(1) - x(0)) / 2).attr('width', x(1) - x(0))
+    .attr('y', MARKS - 7).attr('height', CLOCK.bottom - MARKS + 7)
+    .attr('fill', 'transparent')
     .append('title')
     .text(p => `${p.quarter <= 4 ? `Q${p.quarter}` : 'OT'} ${clock(p.clock)}: ` +
-               `${p.duration} seconds, ${STOP[p.stop].label}`);
+               `${p.duration} second${p.duration === 1 ? '' : 's'}, ${STOP[p.stop].label}` +
+               (p.stop === 'timeout' && p.timeouts.length ? ` (${p.timeouts.join(', ')})` : ''));
 
   bothSides(svg, x, axis => axis(y)
     .tickSizeOuter(0)
@@ -310,6 +340,20 @@ function drawClock(svg, game, x) {
     .attr('fill', 'none').attr('stroke', 'black').attr('stroke-width', 0.8);
 }
 
+// the symbol for what stopped the clock, centered on g, in color if given
+function drawStop(g, item, color) {
+  if (item.bar) {
+    g.append('line').attr('y1', -5).attr('y2', 5)
+      .attr('stroke', item.bar).attr('stroke-width', 2.5);
+    return;
+  }
+  g.append('path')
+    .attr('transform', `rotate(${item.rotate ?? 0})`)
+    .attr('d', item.symbol())
+    .attr('fill', item.fill ? (color ?? item.fill) : 'none')
+    .attr('stroke', item.stroke ?? 'none').attr('stroke-width', 1.2);
+}
+
 // a y axis on both sides of a panel: make(d3.axisLeft), then make(d3.axisRight)
 function bothSides(svg, x, make) {
   svg.append('g').attr('transform', `translate(${x.range()[0]},0)`).call(make(d3.axisLeft));
@@ -325,11 +369,16 @@ function axisTitle(svg, x, panel, text) {
     .text(text);
 }
 
-// the legend for the clock bars, into an HTML element: what stopped the clock,
-// one item to a line, in its groups
+// the legend for the clock's symbols, into an HTML element, one to a line; the
+// stops that have none, last as a note
 export function drawClockLegend(element) {
-  const group = d3.select(element).selectAll('ul').data(STOPS).join('ul');
-  const item = group.selectAll('li').data(items => items).join('li');
-  item.append('span').attr('class', 'swatch').style('background', item => item.color);
-  item.append('span').text(item => item.label);
+  const marked = STOPS.filter(item => item.symbol || item.bar);
+  const item = d3.select(element).selectAll('ul').data([marked]).join('ul')
+    .selectAll('li').data(items => items).join('li');
+  item.append('svg').attr('class', 'swatch').attr('viewBox', '-7 -7 14 14')
+    .each(function (stop) { drawStop(d3.select(this).append('g'), stop); });
+  item.append('span').text(stop => stop.label);
+  d3.select(element).selectAll('p').data([null]).join('p').attr('class', 'note')
+    .text('A timeout\u2019s triangle is in the color of the team that called it. ' +
+          'No symbol: the clock kept running, the ball changed hands, or the quarter ended.');
 }
