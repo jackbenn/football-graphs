@@ -304,11 +304,12 @@ Possible ways to show them:
 
 ## [FBALL-21] Show the first-down line
 
-- **Status:** idea
+- **Status:** done
 - **Priority:** unknown
 - **Size:** session
 - **Depends on:** none
 - **Tags:** web
+- **Commits:** 6fb9570
 
 A faint horizontal line at the line to gain. It starts at each first down,
 10 yards from the ball toward the goal the offense is driving at, and runs
@@ -319,6 +320,13 @@ Each play already has `down`, `distance` and `y`, so this needs no change to
 the data. To decide: a penalty can change the distance (1st and 15). Either
 the line stays where the first down set it, or each play's own `distance`
 moves it, which makes it a step. Goal to go puts the line at the goal line.
+
+### Notes
+- 2026-12-18: Each play's own `distance` places the line. A penalty moves the
+  ball and the distance together, so the line stays put: in 2018 it changed
+  within a series on only 19 of 23,237 plays. Goal to go needs no special
+  case. Each line starts where the previous play's would end, so that a
+  series of one play isn't a stub.
 
 ## [FBALL-22] An about page
 
