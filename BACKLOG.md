@@ -359,13 +359,13 @@ and some late clock management, shows the most.
 
 ## [FBALL-23] Show win probability
 
-- **Status:** idea
+- **Status:** done
 - **Priority:** unknown
 - **Size:** session
 - **Depends on:** none
 - **Tags:** web, data
 - **Related:** FBALL-19
-- **Commits:** 11ca6c7
+- **Commits:** 4c52c9d, 11ca6c7
 
 A thin win-probability line for the game, to show when the game is decided
 and when the clock starts to matter. nflverse has `wp`, the possession
@@ -384,3 +384,9 @@ rebuilding before a page that reads it is deployed.
   not the version that knows the betting line). Only the drawing is left,
   and needs no rebuild. The chance after the last play isn't in the data;
   `final_score` gives it.
+- 2026-12-20: Drawn in its own panel under the score, home team up, shaded
+  toward 50% in the color of the team ahead, with "<team> win" inside at top
+  and bottom (the names didn't fit on the axis). Steps, not slopes: a slope
+  across a turnover's two columns looked shallower than the jump was, and
+  steps line up with the score's. Each step is the chance after the play;
+  hovering shows both teams'.
