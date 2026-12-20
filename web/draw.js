@@ -1,19 +1,20 @@
 // Drawing a game from its game_data JSON with D3: the port of draw_game in
-// src/football_graphs/plot.py, by play number, with above it each team's score,
-// and below it each play's down, in the offense's color, over a bar hanging down
+// src/football_graphs/plot.py, by play number, with above it each team's score
+// and the home team's chance of winning, and below it each play's down, in the offense's color, over a bar hanging down
 // for the clock time it took, with a symbol between them for what stopped the
 // clock.
 
-const WIDTH = 1250, HEIGHT = 654;
+const WIDTH = 1250, HEIGHT = 728;
 const MARGIN = {right: 34, left: 52};    // and web/style.css indents to MARGIN.left
 // the panels, top to bottom, in pixels, with the play details and the game
-// graph's legend between the first two, and the downs and the clock's marks
-// between the last two
-const SCORE = {top: 44, bottom: 134};
-const GAME = {top: 182, bottom: 510};
-const DOWNS = 526;
-const MARKS = 541;
-const CLOCK = {top: 550, bottom: 630, most: 60};    // and the clock panel's bottom in seconds
+// graph's legend between the second and third, and the downs and the clock's
+// marks between the last two
+const SCORE = {top: 44, bottom: 114};
+const WIN = {top: 128, bottom: 208};
+const GAME = {top: 256, bottom: 584};
+const DOWNS = 600;
+const MARKS = 615;
+const CLOCK = {top: 624, bottom: 704, most: 60};    // and the clock panel's bottom in seconds
 
 // dash pattern for the play that starts at each point, as in plot.py's STYLES
 const SOLID = null, DOTTED = '1.5 2.5', DASHED = '6 3', DASHDOT = '8 3 1.5 3';
@@ -188,27 +189,29 @@ export function drawGame(svg, game) {
 
   drawScore(svg, game, x);
   drawClock(svg, game, x);
-  drawDetails(svg, game, x, x.range()[1] + right);
+  const markWin = drawWinProbability(svg, game, x);
+  drawDetails(svg, game, x, x.range()[1] + right, markWin);
 }
 
 // each play's description, in a box left of the legend, for the play under the
 // mouse anywhere from the top of the score to the bottom of the clock bars; a
 // click pins it until the next click or Escape, and the arrow keys step a pinned
 // play back and forth. The play's column is shaded behind everything, or both its
-// columns if it was a turnover.
-function drawDetails(svg, game, x, legendLeft) {
+// columns if it was a turnover, and markWin marks it in the win probability.
+function drawDetails(svg, game, x, legendLeft, markWin) {
   const plays = game.plays;
   const width = x(1) - x(0);
   const column = svg.insert('rect', ':first-child').attr('class', 'column')
     .attr('y', SCORE.top).attr('height', CLOCK.bottom - SCORE.top)
     .style('display', 'none');
   const box = svg.append('foreignObject')
-    .attr('x', x.range()[0]).attr('y', SCORE.bottom + 6)
-    .attr('width', legendLeft - 24 - x.range()[0]).attr('height', GAME.top - SCORE.bottom - 10)
+    .attr('x', x.range()[0]).attr('y', WIN.bottom + 6)
+    .attr('width', legendLeft - 24 - x.range()[0]).attr('height', GAME.top - WIN.bottom - 10)
     .append('xhtml:div').attr('class', 'details');
   let pinned = null;    // the index in plays of the pinned play, if any
 
   const show = (i, isPinned = false) => {
+    markWin(i === null ? null : plays[i]);
     if (i === null) {
       column.style('display', 'none');
       box.classed('pinned', false).classed('hint', true).attr('title', null)
@@ -411,6 +414,98 @@ function drawStop(g, item, color) {
     .attr('d', item.symbol())
     .attr('fill', item.fill ? (color ?? item.fill) : 'none')
     .attr('stroke', item.stroke ?? 'none').attr('stroke-width', 1.2);
+}
+
+// the home team's chance of winning, up for the home team as in the game graph,
+// with the area between it and even shaded in the color of the team ahead. The
+// data has the chance before each play, so the chance after a play is the next
+// play's, or the result after the last; it steps at each play, like the score,
+// and holds across a turnover's second column. Returns a function that marks a
+// play's chance after it, with both teams', or clears the mark for null.
+function drawWinProbability(svg, game, x) {
+  const {home, away, teams} = game;
+  const y = d3.scaleLinear([0, 1], [WIN.bottom, WIN.top]);
+  const [left, right] = x.range();
+  const result = (1 + Math.sign(game.final_score[home] - game.final_score[away])) / 2;
+  const after = new Map();    // play -> the home team's chance after it
+  let next = result;
+  for (const p of game.plays.slice().reverse()) {
+    after.set(p, next);
+    if (p.home_wp !== null) next = p.home_wp;
+  }
+  const points = [[x.domain()[0], next], ...game.plays.map(p => [p.play, after.get(p)]),
+                  [x.domain()[1], result]];
+
+  // the same area twice, each clipped to its team's half
+  const area = d3.area(([play]) => x(play), y(0.5), ([, chance]) => y(chance))
+    .curve(d3.curveStepAfter);
+  for (const [team, top] of [[home, WIN.top], [away, y(0.5)]]) {
+    const id = `win-${team}`;
+    svg.append('clipPath').attr('id', id).append('rect')
+      .attr('x', left).attr('width', right - left)
+      .attr('y', top).attr('height', (WIN.bottom - WIN.top) / 2);
+    svg.append('path').attr('d', area(points)).attr('clip-path', `url(#${id})`)
+      .attr('fill', teams[team].color).attr('fill-opacity', 0.35);
+  }
+  svg.append('g').selectAll('line')
+    .data([0.25, 0.5, 0.75])
+    .join('line')
+    .attr('x1', left).attr('x2', right)
+    .attr('y1', y).attr('y2', y)
+    .attr('stroke', d => d === 0.5 ? '#999' : '#ddd').attr('shape-rendering', 'crispEdges');
+  svg.append('g').selectAll('line')
+    .data(game.quarters.filter(q => q.quarter > 1))
+    .join('line')
+    .attr('x1', q => x(q.play)).attr('x2', q => x(q.play))
+    .attr('y1', WIN.bottom).attr('y2', WIN.top)
+    .attr('stroke', 'black').attr('stroke-width', q => q.quarter === 3 ? 1.5 : 1);
+  svg.append('path')
+    .attr('d', d3.line(([play]) => x(play), ([, chance]) => y(chance))
+      .curve(d3.curveStepAfter)(points))
+    .attr('fill', 'none').attr('stroke', '#333').attr('stroke-width', 1.2);
+
+  // which way is whose; in the game graph a team's name is at the end it defends
+  svg.append('g').selectAll('text')
+    .data([[home, WIN.top + 9], [away, WIN.bottom - 9]])
+    .join('text')
+    .attr('x', left + 5).attr('y', ([, at]) => at)
+    .attr('dominant-baseline', 'central')
+    .attr('fill', ([team]) => teams[team].color).attr('class', 'win')
+    .text(([team]) => `${teams[team].nick} win`);
+  // the chance of the team on that side
+  bothSides(svg, x, axis => axis(y)
+    .tickSizeOuter(0)
+    .tickValues([0, 0.5, 1])
+    .tickFormat(d => 50 + Math.abs(d - 0.5) * 100));
+  axisTitle(svg, x, WIN, 'win %');
+  svg.append('rect')
+    .attr('x', left).attr('y', WIN.top)
+    .attr('width', right - left).attr('height', WIN.bottom - WIN.top)
+    .attr('fill', 'none').attr('stroke', 'black').attr('stroke-width', 0.8);
+
+  const mark = svg.append('g').style('display', 'none');
+  mark.append('circle').attr('r', 3);
+  const chances = mark.selectAll('text').data([home, away]).join('text')
+    .attr('class', 'win').attr('dominant-baseline', 'central')
+    .attr('fill', team => teams[team].color);
+  return play => {
+    if (play === null) return mark.style('display', 'none');
+    const chance = after.get(play);
+    const at = y(chance);
+    const flip = x(play.play) > right - 120;    // no room on the right
+    // beside the dot, but inside the panel
+    const middle = Math.max(WIN.top + 16, Math.min(WIN.bottom - 16, at));
+    const percent = Math.round(chance * 100);
+    const certain = play === game.plays.at(-1);    // only once the game is over
+    mark.style('display', null).attr('transform', `translate(${x(play.play)},0)`);
+    mark.select('circle').attr('cy', at);
+    chances.attr('x', flip ? -10 : 10).attr('text-anchor', flip ? 'end' : 'start')
+      .attr('y', (_, i) => middle + (i === 0 ? -7 : 7))
+      .text(team => {
+        const its = team === home ? percent : 100 - percent;
+        return `${teams[team].nick} ${certain ? its : its === 100 ? '>99' : its === 0 ? '<1' : its}%`;
+      });
+  };
 }
 
 // a y axis on both sides of a panel: make(d3.axisLeft), then make(d3.axisRight)

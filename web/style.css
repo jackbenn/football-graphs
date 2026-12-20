@@ -25,6 +25,15 @@ svg.game .score, svg.game .team {
   font-weight: bold;
 }
 
+/* outlined in white, to read over the win probability's line and shading */
+svg.game .win {
+  font-size: 12px;
+  font-weight: bold;
+  stroke: white;
+  stroke-width: 3px;
+  paint-order: stroke;
+}
+
 svg.game .down {
   font-size: 9px;
   font-weight: bold;
