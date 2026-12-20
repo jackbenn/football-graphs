@@ -42,7 +42,7 @@ def game(*plays):
                     posteam_score_post=0, defensive_two_point_conv=0, desc='a play',
                     timeout=0, timeout_team=np.nan, incomplete_pass=0, out_of_bounds=0,
                     penalty=0, interception=0, fumble_lost=0, fourth_down_failed=0,
-                    kickoff_attempt=0)
+                    kickoff_attempt=0, sack=0, home_wp=0.5)
     df = pd.DataFrame([{**ordinary, 'quarter_seconds_remaining': 900 - 30*i, **play}
                        for i, play in enumerate(plays)])
     add_time_column(df)
@@ -214,6 +214,69 @@ def test_clock_runs_backwards():
                 snap('run', AWAY, 70, qtr=1, quarter_seconds_remaining=10),
                 snap('run', AWAY, 65, qtr=2, quarter_seconds_remaining=370))
     assert stops(data)[0] == (None, 'running')
+
+
+def test_interception():
+    """An interception gets a play number of its own, at the spot of the catch, with
+    the throw in the offense's color and the return in the other team's"""
+    data = game(kickoff(HOME),
+                snap('pass', AWAY, 70, interception=1,    # at y 70
+                     desc='pass INTERCEPTED by 1-A.Bee at HOM 40. 1-A.Bee to AWY 45 for 15 yards.'),
+                snap('run', HOME, 45))
+    assert [play['play'] for play in data['plays']] == [1, 2, 4]
+    assert data['plays'][1]['turnover'] == {'play': 3, 'y': 40, 'team': HOME}
+    assert data['plays'][0]['turnover'] is None
+    throw, back = segment_from(data, 2), segment_from(data, 3)
+    assert (throw['play'], throw['y'], throw['color']) == ([2, 3], [70, 40], COLORS[AWAY])
+    assert (back['play'], back['y'], back['color']) == ([3, 4], [40, 55], COLORS[HOME])
+    assert (throw['play_type'], back['play_type']) == ('pass', 'run')
+
+
+def test_interception_touchdown():
+    """The return runs to the goal line, with the label between it and the try"""
+    data = game(snap('pass', AWAY, 70, interception=1, touchdown=1, td_team=HOME,
+                     desc='pass INTERCEPTED by 1-A.Bee at 50. 1-A.Bee for 50 yards, TOUCHDOWN.'),
+                snap('extra_point', HOME, 15, down=np.nan, extra_point_result='good'))
+    assert segment_from(data, 2)['y'] == [50, 100]
+    assert labels(data) == [(2.5, HOME, 7)]
+
+
+def test_turnover_spots():
+    """The spot comes from what stood after a review, can be in the end zone, and is
+    the recovery's for a fumble, or the goal line for one out through the end zone;
+    a muffed punt goes to the kicking team, and a try has no turnover"""
+    intercepted = 'pass INTERCEPTED by 1-A.Bee at {}. Touchback.'
+    fumble = '1-A.Bee to AWY 40 for 2 yards. FUMBLES, RECOVERED by HOM-2-C.Dee at AWY 37.'
+    data = game(snap('pass', AWAY, 70, interception=1, desc=intercepted.format('HOM -9')),
+                snap('pass', HOME, 70, interception=1, desc=intercepted.format('AWY -9')),
+                snap('run', AWAY, 62, fumble_lost=1, desc=fumble),
+                snap('pass', AWAY, 62, interception=1,
+                     desc=intercepted.format('HOM 30') + ' The play was REVERSED. '
+                          + intercepted.format('HOM 35')),
+                snap('punt', HOME, 60, down=4, fumble_lost=1,
+                     desc='punts. MUFFS catch, RECOVERED by HOM-3-E.Eff at AWY 12.'),
+                snap('run', AWAY, 5, fumble_lost=1,
+                     desc='FUMBLES, ball out of bounds in End Zone, Touchback.'),
+                snap('pass', HOME, 2, down=np.nan, two_point_conv_result='failure',
+                     interception=1, desc=intercepted.format('AWY -2')))
+    assert [play['turnover'] and (play['turnover']['y'], play['turnover']['team'])
+            for play in data['plays']] == [(-9, HOME), (109, AWAY), (63, HOME), (35, HOME),
+                                           (88, HOME), (0, HOME), None]
+
+
+def test_sack():
+    """A sack, a pass in the data, is its own play type, on the play and its line"""
+    data = game(snap('pass', AWAY, 70, sack=1),
+                snap('pass', AWAY, 79, down=2),
+                snap('run', AWAY, 70, down=3))
+    assert [play['play_type'] for play in data['plays']] == ['sack', 'pass', 'run']
+    assert [segment['play_type'] for segment in data['segments']] == ['sack', 'pass']
+
+
+def test_win_probability():
+    """The home team's chance before each play, whoever has the ball, or None"""
+    data = game(snap('run', AWAY, 70, home_wp=0.61249), snap('run', HOME, 70, home_wp=np.nan))
+    assert [play['home_wp'] for play in data['plays']] == [0.612, None]
 
 
 def test_touchdown_label():

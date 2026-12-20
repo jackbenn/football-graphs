@@ -14,7 +14,7 @@ import pandas as pd
 from .game import game_data
 
 # line style for the play that starts at each point
-STYLES = {'run': '-', 'qb_kneel': '-', 'pass': ':', 'qb_spike': ':',
+STYLES = {'run': '-', 'sack': '-', 'qb_kneel': '-', 'pass': ':', 'qb_spike': ':',
           'kickoff': '--', 'punt': '--', 'field_goal': '--', 'extra_point': '--',
           'no_play': '-.'}
 
@@ -67,7 +67,7 @@ def draw_game(ax, game, x_axis='play'):
                 ax.axvline(x, color='k', lw=1.5 if q == 3 else 1)
         ax.set_xticks(list(starts.values()))
         ax.set_xticklabels([f'Q{q}' if q <= 4 else 'OT' for q in starts])
-        ax.set_xlim(0, len(game['plays']) + 1)
+        ax.set_xlim(0, game['plays'][-1]['play'] + 1)
     for line in range(10, 100, 10):
         ax.axhline(line, color='k', lw=0.3)
     ax.axhline(0, color='k', lw=0.5)

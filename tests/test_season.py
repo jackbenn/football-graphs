@@ -48,3 +48,23 @@ def test_clock_stops(games):
     assert {play['stop'] for play in plays} == stops
     assert all(play['duration'] is None or play['duration'] >= 0 for play in plays)
     assert sum(play['duration'] is None for play in plays) < len(plays) / 500
+
+
+def test_win_probability(games):
+    """Every play has the home team's chance of winning"""
+    for game_id, (df, game) in games.items():
+        assert all(0 <= play['home_wp'] <= 1 for play in game['plays']), game_id
+
+
+def test_turnovers(games):
+    """Every interception and lost fumble has its spot, on the field, and
+    play numbers are each used once, with none skipped"""
+    for game_id, (df, game) in games.items():
+        marks = [play['turnover'] for play in game['plays'] if play['turnover']]
+        real = df[((df.interception == 1) | (df.fumble_lost == 1)) & (df.play_type != 'no_play')
+                  & df.play_type.notna() & df.two_point_conv_result.isna()]
+        assert len(marks) == len(real), game_id
+        assert all(-10 <= mark['y'] <= 110 for mark in marks), game_id
+        assert {mark['team'] for mark in marks} <= {game['home'], game['away']}, game_id
+        numbers = sorted([play['play'] for play in game['plays']] + [mark['play'] for mark in marks])
+        assert numbers == list(range(1, len(numbers) + 1)), game_id

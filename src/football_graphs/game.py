@@ -1,5 +1,7 @@
 """Turning a game's play-by-play into what a plot of it shows."""
 
+import re
+
 import pandas as pd
 
 from .colors import pick_colors
@@ -11,7 +13,7 @@ COLUMNS = ['game_id', 'home_team', 'away_team', 'game_date', 'qtr', 'quarter_sec
            'field_goal_result', 'extra_point_result', 'two_point_conv_result', 'safety',
            'posteam_score', 'posteam_score_post', 'defensive_two_point_conv', 'ydstogo', 'desc',
            'timeout', 'timeout_team', 'incomplete_pass', 'out_of_bounds', 'penalty', 'interception',
-           'fumble_lost', 'fourth_down_failed', 'kickoff_attempt']
+           'fumble_lost', 'fourth_down_failed', 'kickoff_attempt', 'sack', 'home_wp']
 
 
 def late(quarter, clock):
@@ -45,13 +47,44 @@ def clock_stop(row):
     return 'running'
 
 
+SPOT = r'(?:(?P<side>[A-Z]{2,3}) (?P<yards>-?\d+)|50)\b'
+INTERCEPTED = re.compile(r'INTERCEPTED by .*? at ' + SPOT)
+# in capitals only when the other team recovers
+RECOVERED = re.compile(r'RECOVERED by (?P<team>[A-Z]{2,3})-.*? at ' + SPOT)
+
+
+def turnover(row):
+    """Where an interception was caught or a lost fumble recovered, and the team
+    that gained the ball, as {'y': ..., 'team': ...}, or None for any other play,
+    a try included. Only the description has the spot: air_yards stops at the goal
+    line, and yards_gained is sometimes to the fumble and sometimes to the recovery."""
+    if (row.play_type in ('no_play', 'extra_point') or pd.notna(row.two_point_conv_result)
+            or not (row.interception == 1 or row.fumble_lost == 1)):
+        return None
+    # after a reversal, the description starts over with what stood
+    desc = row.desc.split('REVERSED')[-1]
+    match = (INTERCEPTED if row.interception == 1 else RECOVERED).search(desc)
+    if match is None:
+        # fumbled out through the end zone: a touchback for the defense
+        if 'ball out of bounds in End Zone, Touchback' in desc:
+            return {'y': 100.0 if row.posteam == row.home_team else 0.0, 'team': row.defteam}
+        return None
+    y = 50 if match['side'] is None else int(match['yards'])    # negative in the end zone
+    if match['side'] == row.away_team:
+        y = 100 - y
+    return {'y': float(y), 'team': row.defteam if row.interception == 1 else match['team']}
+
+
 def game_data(df, teams):
     """What a plot of the game shows, as plain data that can be saved as JSON:
     the teams, each play (where its marker goes, and its details: the clock, down
-    and distance, description, the score after it, any timeouts called after it,
+    and distance, description, the home team's chance of winning before it
+    (`home_wp`), the score after it, any timeouts called after it,
     and how many seconds of game clock it took and what stopped the clock, as in
     add_clock_stops), a line segment for each play, the score labels, and where
-    each quarter starts. Every point has both an x for the play number (`play`)
+    each quarter starts. An interception or lost fumble takes two play numbers,
+    its own and one for its `turnover`, where the ball changed hands, with a
+    segment to there and another for the return. Every point has both an x for the play number (`play`)
     and one for the game clock in seconds (`time`), and a `y` from
     add_yards_column."""
     home, away = df.home_team.iloc[0], df.away_team.iloc[0]
@@ -90,6 +123,8 @@ def game_data(df, teams):
         quarter_starts.setdefault(int(row.qtr), play)
         point = {'play': play, 'time': float(row.Time)}
         color = colors[offense]
+        # the data calls a sack a pass, but the ball isn't thrown
+        play_type = 'sack' if row.sack == 1 and row.play_type == 'pass' else row.play_type
 
         # the line for the previous play: into the end zone it ended in, or else
         # to this play's spot, except that a kickoff starts a new possession
@@ -106,11 +141,12 @@ def game_data(df, teams):
         else:
             kind = 'play'
         plays.append(dict(point, y=float(row.Position), kind=kind, color=color, offense=offense,
-                          play_type=row.play_type, quarter=int(row.qtr),
+                          play_type=play_type, quarter=int(row.qtr),
                           clock=int(row.quarter_seconds_remaining),
                           down=None if pd.isna(row.down) else int(row.down),
                           distance=None if pd.isna(row.down) else int(row.ydstogo),
-                          desc=row.desc, timeouts=[], stop=clock_stop(row)))
+                          home_wp=None if pd.isna(row.home_wp) else round(float(row.home_wp), 3),
+                          desc=row.desc, timeouts=[], stop=clock_stop(row), turnover=None))
 
         # a touchdown's label goes between it and its try; two-point tries are
         # recorded as passes or runs, and a penalty can come before the try
@@ -152,7 +188,20 @@ def game_data(df, teams):
         plays[-1]['score'] = dict(scores)    # after the play, conversions included
         if row.timeout == 1:
             plays[-1]['timeouts'].append(row.timeout_team)
-        last = dict(point, y=float(row.Position), play_type=row.play_type, color=color)
+        last = dict(point, y=float(row.Position), play_type=play_type, color=color)
+
+        # the line to a turnover, which then starts the line for the return
+        change = turnover(row)
+        if change is not None:
+            play += 1
+            plays[-1]['turnover'] = dict(change, play=play)
+            segments.append({'play': [last['play'], play], 'time': [last['time']] * 2,
+                             'y': [last['y'], change['y']], 'play_type': last['play_type'],
+                             'color': color})
+            last = dict(last, play=play, y=change['y'], play_type='run',
+                        color=colors[change['team']])
+            if touchdown is not None:
+                touchdown['play'] = play
 
     add_clock_stops(plays, df.groupby('qtr').Time.max())
 

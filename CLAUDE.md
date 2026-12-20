@@ -23,8 +23,9 @@ How to set up and run the notebook is in `README.md`; the plan is in
   `plot_game` scores, check that every 2018 game ends on its real final
   score (`home_score`, `away_score`), not just the game on screen.
 - **A change to what the build writes** (`game_data`'s fields, the index)
-  leaves the published files behind. Before deploying a page that reads the
-  new format, rebuild every season in the `games` release
+  leaves the published files behind, and the daily scheduled build uses the
+  new format as soon as it is pushed. So make the page read both formats,
+  push and deploy it, and then rebuild every season in the `games` release
   (`gh workflow run build-games.yml -f season=YEAR` for each), wait for the
   runs, then fetch on the server
   (`ssh website '~/bennetto-infra/scripts/fetch-football.sh'`).

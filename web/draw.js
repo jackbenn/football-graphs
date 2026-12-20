@@ -17,16 +17,19 @@ const CLOCK = {top: 550, bottom: 630, most: 60};    // and the clock panel's bot
 
 // dash pattern for the play that starts at each point, as in plot.py's STYLES
 const SOLID = null, DOTTED = '1.5 2.5', DASHED = '6 3', DASHDOT = '8 3 1.5 3';
-const STYLES = {run: SOLID, qb_kneel: SOLID, pass: DOTTED, qb_spike: DOTTED,
+const STYLES = {run: SOLID, sack: SOLID, qb_kneel: SOLID, pass: DOTTED, qb_spike: DOTTED,
                 kickoff: DASHED, punt: DASHED, field_goal: DASHED, extra_point: DASHED,
                 no_play: DASHDOT};
 
 // the markers for plays, and the game graph's legend: the markers, then the line styles
 const SYMBOLS = {kickoff: d3.symbol(d3.symbolStar, 110),
                  first_down: d3.symbol(d3.symbolCircle, 36),
-                 play: d3.symbol(d3.symbolCircle, 6)};
+                 play: d3.symbol(d3.symbolCircle, 6),
+                 turnover: d3.symbol(d3.symbolX, 46)};
+const TURNOVER = {width: 2.8};    // the X's stroke
 const LEGEND = [{label: 'kickoff', symbol: SYMBOLS.kickoff},
                 {label: '1st down', symbol: SYMBOLS.first_down},
+                {label: 'turnover', symbol: SYMBOLS.turnover, stroke: TURNOVER.width},
                 {label: 'run', dash: SOLID}, {label: 'pass', dash: DOTTED},
                 {label: 'kick', dash: DASHED}, {label: 'penalty', dash: DASHDOT},
                 {label: 'line to gain', gain: true}];
@@ -64,8 +67,12 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
 export function drawGame(svg, game) {
   const {home, away, teams} = game;
   const target = {[home]: 100, [away]: 0};    // the end zone each team drives toward
+  // an interception or lost fumble takes two columns, the second for where the
+  // ball changed hands
+  const turnovers = game.plays.filter(p => p.turnover).map(p => p.turnover);
+  const last = game.plays.at(-1);
   // a play's room either side of the first and last, so their markers clear the frame
-  const x = d3.scaleLinear([-1, game.plays.length + 2], [MARGIN.left, WIDTH - MARGIN.right]);
+  const x = d3.scaleLinear([-1, (last.turnover ?? last).play + 2], [MARGIN.left, WIDTH - MARGIN.right]);
   const y = d3.scaleLinear([-10, 110], [GAME.bottom, GAME.top]);
 
   svg = d3.select(svg);
@@ -103,12 +110,26 @@ export function drawGame(svg, game) {
     .attr('d', p => SYMBOLS[p.kind]())
     .attr('transform', p => `translate(${x(p.play)},${y(p.y)})`)
     .attr('fill', p => p.color);
+  // an X where the ball changed hands, in the color of the team that gained it
+  svg.append('g').selectAll('path')
+    .data(turnovers)
+    .join('path')
+    .attr('d', SYMBOLS.turnover())
+    .attr('transform', t => `translate(${x(t.play)},${y(t.y)})`)
+    .attr('fill', 'none').attr('stroke', t => teams[t.team].color)
+    .attr('stroke-width', TURNOVER.width);
 
+  // a score's label moves right of a turnover in the same end zone, if it would cover it
+  const labelX = l => {
+    const covered = turnovers.find(t => Math.abs(t.play - l.play) < 3 &&
+                                        (target[l.team] === 100 ? t.y > 100 : t.y < 0));
+    return covered ? x(covered.play) + 16 : x(l.play);
+  };
   svg.append('g').selectAll('text')
     .data(game.labels)
     .join('text')
     // the same distance into either end zone
-    .attr('x', l => x(l.play)).attr('y', l => target[l.team] === 100 ? y(100) - 9 : y(0) + 9)
+    .attr('x', labelX).attr('y', l => target[l.team] === 100 ? y(100) - 9 : y(0) + 9)
     .attr('fill', l => teams[l.team].color).attr('class', 'score')
     .attr('text-anchor', 'middle').attr('dominant-baseline', 'central')
     .text(l => l.score);
@@ -146,13 +167,14 @@ export function drawGame(svg, game) {
     .data(LEGEND.slice().reverse())
     .join('g');
   let right = 0;
-  legend.each(function ({label, symbol, dash, gain}) {
+  legend.each(function ({label, symbol, stroke, dash, gain}) {
     const item = d3.select(this);
     const text = item.append('text').attr('class', 'legend').attr('text-anchor', 'end')
       .attr('dominant-baseline', 'central').attr('x', right).text(label);
     const width = text.node().getComputedTextLength();
     if (symbol) {
       item.append('path').attr('d', symbol())
+        .attr('stroke', stroke ? 'black' : 'none').attr('stroke-width', stroke)
         .attr('transform', `translate(${right - width - 14},0)`);
       right -= width + 38;
     } else {
@@ -172,12 +194,13 @@ export function drawGame(svg, game) {
 // each play's description, in a box left of the legend, for the play under the
 // mouse anywhere from the top of the score to the bottom of the clock bars; a
 // click pins it until the next click or Escape, and the arrow keys step a pinned
-// play back and forth. The play's column is shaded behind everything.
+// play back and forth. The play's column is shaded behind everything, or both its
+// columns if it was a turnover.
 function drawDetails(svg, game, x, legendLeft) {
   const plays = game.plays;
   const width = x(1) - x(0);
   const column = svg.insert('rect', ':first-child').attr('class', 'column')
-    .attr('y', SCORE.top).attr('height', CLOCK.bottom - SCORE.top).attr('width', width)
+    .attr('y', SCORE.top).attr('height', CLOCK.bottom - SCORE.top)
     .style('display', 'none');
   const box = svg.append('foreignObject')
     .attr('x', x.range()[0]).attr('y', SCORE.bottom + 6)
@@ -193,7 +216,8 @@ function drawDetails(svg, game, x, legendLeft) {
       return;
     }
     column.style('display', null).classed('pinned', isPinned)
-      .attr('x', x(plays[i].play) - width / 2);
+      .attr('x', x(plays[i].play) - width / 2)
+      .attr('width', plays[i].turnover ? 2 * width : width);
     // the few too long for two lines are cut off, but whole in the tooltip
     box.classed('pinned', isPinned).classed('hint', false)
       .attr('title', plays[i].desc).text(plays[i].desc);
@@ -201,7 +225,9 @@ function drawDetails(svg, game, x, legendLeft) {
   const under = event => {
     const [px, py] = d3.pointer(event, svg.node());
     if (py < SCORE.top || py > CLOCK.bottom || px < x.range()[0] || px > x.range()[1]) return null;
-    return d3.bisector(p => p.play).center(plays, x.invert(px));
+    // the last play to start at or before the column, which might be its turnover
+    const column = Math.round(x.invert(px));
+    return Math.max(0, d3.bisector(p => p.play).right(plays, column) - 1);
   };
 
   svg.on('pointermove', event => { if (pinned === null) show(under(event)); })
