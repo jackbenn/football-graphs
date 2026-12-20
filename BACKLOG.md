@@ -278,11 +278,12 @@ Ideas to try:
 
 ## [FBALL-20] Make turnovers stand out
 
-- **Status:** idea
+- **Status:** done
 - **Priority:** unknown
 - **Size:** session
 - **Depends on:** none
 - **Tags:** web, data
+- **Commits:** 11ca6c7
 
 Turnovers, particularly interceptions and fumbles, should be clearer on the
 graph. Today a turnover is only visible as the line changing color, and as
@@ -301,6 +302,14 @@ Possible ways to show them:
 - A short label beside it: INT, FUM, or "downs".
 - A faint vertical band through all three panels at the play.
 - An entry for it in the legend.
+
+### Notes
+- 2026-12-20: One X for interceptions and lost fumbles, at the catch or the
+  recovery, in the color of the team that gained the ball. It has a column
+  of its own after the play: between the two plays, or on either one's
+  column, it would cover a first-down dot. The spot is only in the
+  description. Turnovers on downs get no mark; the line's color shows them.
+  Sacks are drawn solid, so a dotted line into an X is a ball that was thrown.
 
 ## [FBALL-21] Show the first-down line
 
@@ -356,6 +365,7 @@ and some late clock management, shows the most.
 - **Depends on:** none
 - **Tags:** web, data
 - **Related:** FBALL-19
+- **Commits:** 11ca6c7
 
 A thin win-probability line for the game, to show when the game is decided
 and when the clock starts to matter. nflverse has `wp`, the possession
@@ -367,3 +377,10 @@ converting from `posteam`), and where it goes, as its own small panel or on
 a secondary axis of the clock panel. Adding a field to `game_data` changes
 what the build writes, so every season in the `games` release needs
 rebuilding before a page that reads it is deployed.
+
+### Notes
+- 2026-12-20: The data part is built: each play has `home_wp`, the home
+  team's chance before the play, to three decimals (nflverse's `home_wp`,
+  not the version that knows the betting line). Only the drawing is left,
+  and needs no rebuild. The chance after the last play isn't in the data;
+  `final_score` gives it.
