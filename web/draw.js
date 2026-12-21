@@ -15,6 +15,8 @@ const GAME = {top: 256, bottom: 584};
 const DOWNS = 600;
 const MARKS = 615;
 const CLOCK = {top: 624, bottom: 704, most: 60};    // and the clock panel's bottom in seconds
+// for the about page, which marks things on a drawn game
+export const LAYOUT = {WIDTH, HEIGHT, SCORE, WIN, GAME, DOWNS, MARKS, CLOCK};
 
 // dash pattern for the play that starts at each point, as in plot.py's STYLES
 const SOLID = null, DOTTED = '1.5 2.5', DASHED = '6 3', DASHDOT = '8 3 1.5 3';
@@ -65,6 +67,8 @@ const BAR = '#9d9b95';    // the clock bars
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
                 'August', 'September', 'October', 'November', 'December'];
 
+// Returns the game graph's scales, {x, y}: x from play number, y from add_yards_column's
+// yards, to pixels in the viewBox.
 export function drawGame(svg, game) {
   const {home, away, teams} = game;
   const target = {[home]: 100, [away]: 0};    // the end zone each team drives toward
@@ -191,6 +195,7 @@ export function drawGame(svg, game) {
   drawClock(svg, game, x);
   const markWin = drawWinProbability(svg, game, x);
   drawDetails(svg, game, x, x.range()[1] + right, play => { markScore(play); markWin(play); });
+  return {x, y};
 }
 
 // each play's description, in a box left of the legend, for the play under the

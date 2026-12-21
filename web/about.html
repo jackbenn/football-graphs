@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>About the football graphs</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="vendor/d3.min.js"></script>
+  <script type="module" src="about.js"></script>
+</head>
+<body>
+  <main class="about">
+    <p class="back"><a href="./">← The games</a></p>
+
+    <h1>About these graphs</h1>
+
+    <p>Each graph is one NFL game, play by play. The big middle panel is the
+    field turned on its side: one end zone at the top and the other at the
+    bottom, and the plays from left to right, each a line from where the ball
+    was snapped to where the next play was snapped, in the color of the team
+    with the ball. Every play takes the same width, however long it took, so
+    a long drive is wide and a quick score is narrow. Above it are the score
+    and each team's chance of winning, and below it the down and how much of
+    the game clock each play took.</p>
+
+    <p>Point at a play on a game's graph for its description, and click to
+    keep it.</p>
+
+    <h2>How to read one</h2>
+
+    <p>This is the Philadelphia Eagles at the Chicago Bears, a wild-card
+    playoff game on January 6, 2019, which the Eagles won 16–15.</p>
+  </main>
+
+  <figure class="example">
+    <svg id="example" aria-label="Graph of the Eagles at the Bears, January 6, 2019, with numbered markers"></svg>
+  </figure>
+
+  <main class="about">
+    <ol class="example-key">
+      <li><b>A kickoff</b> is a star, in the kicking team's color, where the
+      ball was kicked from.</li>
+      <li><b>A drive.</b> Each team drives toward the end zone at the other
+      end: the team named at the top defends the top. A solid line is a run, a
+      dotted line a pass, and a dashed line a kick. Here the Eagles' last drive
+      goes from their own 40 to the Bears' 2-yard line, where they need four tries
+      to score.</li>
+      <li><b>A first down</b> is a larger dot.</li>
+      <li><b>The line to gain</b> is the faint line in the offense's color:
+      where it needs to reach for a first down.</li>
+      <li><b>A turnover</b> is an X where the ball changed hands, in the color
+      of the team that got it, in a column of its own. Here the Bears intercept
+      a pass in their end zone.</li>
+      <li><b>A penalty</b> that wipes out a play is a dash-dot line, from where
+      the play started to where the penalty put the ball.</li>
+      <li><b>A score</b> is the scoring team's new score, in the end zone where
+      it scored. The Eagles' touchdown with 56 seconds left put them ahead
+      16–15.</li>
+      <li><b>The score</b> of each team over the game.</li>
+      <li><b>The chance of winning</b> after each play, from nflverse's
+      model: the home team's above the middle line and the visitors' below,
+      shaded in the color of the team that's favored. The Bears' last chance,
+      a 43-yard field goal with 10 seconds left, hit the upright and then the
+      crossbar, the "double doink," and bounced out.</li>
+      <li><b>The downs</b>, in the offense's color, and under each a symbol for
+      what stopped the clock after it, if anything did. Here both teams call
+      timeouts as the Eagles try to score from the 2.</li>
+      <li><b>The clock</b>: how much of the game clock each play took, from
+      its snap to the next. Short bars are plays after which the clock
+      stopped, as on the Bears' hurried last drive.</li>
+    </ol>
+
+    <h3>What stopped the clock</h3>
+    <div id="clock-legend" class="clock-legend"></div>
+
+    <h2>Where it comes from</h2>
+
+    <p>The play-by-play, and the chance of winning, come from
+    <a href="https://github.com/nflverse/nflverse-data">nflverse</a>, under
+    <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, and
+    are turned into graphs here. During the season the games are updated every
+    morning, and every game back to 1999 is here. A few plays in the data are
+    missing or out of order, mostly in the older seasons, so some graphs have
+    a gap or a jump.</p>
+
+    <p>The code is on GitHub, at
+    <a href="https://github.com/jackbenn/football-graphs">jackbenn/football-graphs</a>.</p>
+
+    <h2>Feedback</h2>
+
+    <p>I'd like to hear what you think, especially anything that's hard to
+    read. You can contact me by email at (my first name) @ (this site).</p>
+  </main>
+</body>
+</html>

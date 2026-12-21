@@ -215,3 +215,70 @@ footer {
   font-size: 0.85em;
   color: var(--muted);
 }
+
+/* the about page: text at a readable width, indented as the game page is, and
+   the example game as wide as the window */
+main.about {
+  max-width: 44em;
+  padding-left: calc(100% * 52 / 1250);
+  line-height: 1.45;
+}
+
+main.about .back {
+  margin: 1em 0 0;
+}
+
+main.about h1 {
+  margin: 0.4em 0 0.6em;
+  font-size: 1.6em;
+  font-weight: normal;
+}
+
+main.about h2 {
+  margin: 1.6em 0 0.5em;
+  font-size: 1.2em;
+  font-weight: normal;
+}
+
+main.about h3 {
+  margin: 1.2em 0 0.3em;
+  font-size: 1em;
+  font-weight: normal;
+  color: var(--muted);
+}
+
+figure.example {
+  margin: 1em 0;
+}
+
+.example-key li {
+  margin: 0.4em 0;
+}
+
+.example-key li::marker {
+  color: #c2410c;
+  font-weight: bold;
+}
+
+svg.game .example-number {
+  font-size: 12px;
+  font-weight: bold;
+}
+
+/* ?image: the graph alone, at its own size, without the play details' hint */
+body.image {
+  margin: 0;
+}
+
+body.image main.about {
+  display: none;
+}
+
+body.image figure.example {
+  margin: 0;
+  width: 1250px;
+}
+
+body.image svg.game .details {
+  display: none;
+}

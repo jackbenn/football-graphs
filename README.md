@@ -3,7 +3,30 @@
 Graphing American football games. Each game is drawn as the ball's position
 on the field (one end zone at the bottom, the other at the top) against the
 play number or the game clock: a line for each play, styled by the kind of
-play, in the two teams' colors, with the score marked at each score.
+play, in the two teams' colors, with the score marked at each score. Above
+it are each team's score and chance of winning, and below it each play's
+down, what stopped the clock, and how much of the clock it took. They are at
+[bennetto.com/football](https://bennetto.com/football/), with
+[an about page](https://bennetto.com/football/about.html) on how to read them.
+
+![The Eagles at the Bears, January 6, 2019, with numbered markers](docs/example.png)
+
+The Eagles at the Bears in the playoffs, January 6, 2019:
+
+1. A kickoff, from where it was kicked, in the kicking team's color.
+2. A drive: each play is a line from its snap to the next, solid for a run,
+   dotted for a pass, dashed for a kick, in the offense's color. Each team
+   drives toward the far end: the team named at the top defends the top.
+3. A first down.
+4. The line to gain.
+5. A turnover, where the ball changed hands, in the color of the team that
+   got it.
+6. A play called back by a penalty.
+7. A score, in the end zone it was scored in.
+8. Each team's score.
+9. Each team's chance of winning, from nflverse's model.
+10. The downs, and what stopped the clock after each play (here, timeouts).
+11. How much of the game clock each play took.
 
 The code is a Python package, `football_graphs` in `src/`: `data` downloads
 and loads the play-by-play, `colors` picks the teams' colors, `game` turns a
@@ -83,6 +106,11 @@ To try it locally, build a season or two, then
 ```
 
 which serves the page and `games/` the way nginx does on the site.
+
+`web/about.html` explains how to read a graph, with an example game
+(`web/about.js`) marked with numbers. `docs/example.png`, the copy above, is
+a screenshot of it: to remake it, build 2018 and run
+`scripts/example-image.sh`, which needs Google Chrome.
 
 ## Data
 
