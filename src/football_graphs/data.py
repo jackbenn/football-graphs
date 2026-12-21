@@ -55,6 +55,15 @@ def add_time_column(df):
     df['Time'] = (df.qtr-1)*60*15 + length - df.quarter_seconds_remaining
 
 
+def in_game_order(df):
+    """A game's rows in the order they happened: by Time (from add_time_column),
+    and by play_id among rows at the same time. play_id alone puts a few rows
+    far out of place, such as a first-quarter touchdown among fourth-quarter
+    plays, away from its try. A row with no clock stays after the row before it."""
+    when = df.sort_values('play_id').Time.ffill().fillna(0)
+    return df.loc[when.sort_values(kind='stable').index].reset_index(drop=True)
+
+
 def add_yards_column(df):
     """Add column Position: yards from the end zone the home team defends, so
     the home team always drives from 0 (the bottom of the plot) toward 100 and

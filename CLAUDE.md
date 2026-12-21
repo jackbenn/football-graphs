@@ -38,3 +38,16 @@ How to set up and run the notebook is in `README.md`; the plan is in
   - There are no two-minute-warning rows.
   - For a safety, take the scoring team from `posteam_score_post` against
     `posteam_score`, not from `posteam` or `defteam`.
+  - `play_id` order is not always game order: a few rows sit far from where
+    they happened (a first-quarter touchdown among fourth-quarter plays).
+    Sort by the clock (`in_game_order`).
+  - The team columns call a team that moved by its current name (LV, LAC,
+    LA), but `game_id` and older descriptions keep its old one (OAK, SD, STL).
+  - Some rows are missing: a touchdown with only its try. Some have a blank
+    `play_type`: scoring plays and tries in 1999 and 2000. Some have no clock
+    ('BLANK PLAY').
+  - In 1999 most plays share the clock of the play before, so their clock
+    bars are empty; and in 1999 and 2000 about one kickoff a game has a
+    win probability near 0 or 1.
+  - Every season's checks: `pytest tests/test_season.py -k 2003` for one
+    season, about 40 s each; run a few at once, not all.

@@ -11,7 +11,7 @@ import json
 import sys
 from pathlib import Path
 
-from .data import add_time_column, add_yards_column, download, load_season, load_teams
+from .data import add_time_column, add_yards_column, download, in_game_order, load_season, load_teams
 from .game import COLUMNS, game_data
 
 # the columns the index needs, besides those game_data reads
@@ -49,6 +49,7 @@ def build(season, data_dir='data', out='games', refresh=False):
         df = df.sort_values('play_id').reset_index(drop=True)
         add_time_column(df)
         add_yards_column(df)
+        df = in_game_order(df)
         game = game_data(df, teams)
         home, away = game['home'], game['away']
         final = {home: int(df.home_score.iloc[0]), away: int(df.away_score.iloc[0])}

@@ -5,7 +5,7 @@ import json
 import numpy as np
 import pandas as pd
 
-from football_graphs.data import add_time_column, add_yards_column
+from football_graphs.data import add_time_column, add_yards_column, in_game_order
 from football_graphs.game import game_data
 
 HOME, AWAY = 'HOM', 'AWY'
@@ -277,6 +277,94 @@ def test_win_probability():
     """The home team's chance before each play, whoever has the ball, or None"""
     data = game(snap('run', AWAY, 70, home_wp=0.61249), snap('run', HOME, 70, home_wp=np.nan))
     assert [play['home_wp'] for play in data['plays']] == [0.612, None]
+
+
+def test_moved_team():
+    """A team that has moved is called by its old name in the description and the
+    game_id (OAK), but by its new one in the team columns (here HOM)"""
+    data = game(snap('pass', AWAY, 70, interception=1, game_id='1999_01_AWY_OAK',
+                     desc='pass INTERCEPTED by 1-A.Bee at OAK 40. Touchback.'),
+                snap('run', HOME, 70, fumble_lost=1, game_id='1999_01_AWY_OAK',
+                     desc='FUMBLES, RECOVERED by AWY at OAK 20.'))
+    assert [(p['turnover']['y'], p['turnover']['team']) for p in data['plays']] == [(40, HOME),
+                                                                                  (20, AWAY)]
+
+
+def test_missing_touchdown():
+    """A try with no touchdown before it, as when the data leaves the touchdown out
+    but its score (posteam_score) counts it, scores the touchdown too, labeled
+    just before the try"""
+    data = game(kickoff(HOME),
+                snap('run', AWAY, 3),
+                snap('extra_point', AWAY, 15, down=np.nan, extra_point_result='good',
+                     posteam_score=6),
+                kickoff(AWAY))
+    assert data['final_score'] == {HOME: 0, AWAY: 7}
+    assert labels(data) == [(2.5, AWAY, 7)]
+
+
+def test_untyped_try():
+    """An extra point with no play_type (some in 1999 and 2000) still counts"""
+    data = game(snap('pass', AWAY, 10, touchdown=1, td_team=AWAY),
+                snap(np.nan, AWAY, 15, extra_point_result='good', desc='1-A.Bee extra point is GOOD.'))
+    assert data['final_score'] == {HOME: 0, AWAY: 7}
+
+
+def test_in_game_order():
+    """Rows go by the clock, then by play_id, with a row with no clock after the one
+    before it"""
+    df = pd.DataFrame({'game_id': 'g', 'play_id': [1, 2, 3, 4, 5], 'qtr': [1, 4, 1, 1, 1],
+                       'quarter_seconds_remaining': [900, 100, 800, np.nan, 800]})
+    add_time_column(df)
+    assert in_game_order(df).play_id.tolist() == [1, 3, 4, 5, 2]
+
+
+def test_win_spikes():
+    """A chance that jumps for one play and straight back is dropped, the first
+    play's against the next play only; a lasting jump stays"""
+    data = game(kickoff(HOME, home_wp=0.0003), snap('run', AWAY, 75, home_wp=0.54),
+                snap('run', AWAY, 70, down=2, home_wp=0.99), snap('run', AWAY, 65, down=3, home_wp=0.55),
+                snap('run', AWAY, 60, home_wp=0.95), snap('run', AWAY, 55, down=2, home_wp=0.96))
+    assert [play['home_wp'] for play in data['plays']] == [None, 0.54, None, 0.55, 0.95, 0.96]
+
+
+def test_try_again():
+    """A try called back by a penalty, so with no result, and tried again, is no
+    sign of a missing touchdown"""
+    data = game(kickoff(HOME),
+                snap('pass', AWAY, 10, touchdown=1, td_team=AWAY),
+                snap('extra_point', AWAY, 15, down=np.nan, penalty=1),
+                snap('extra_point', AWAY, 15, down=np.nan, extra_point_result='good'))
+    assert data['final_score'] == {HOME: 0, AWAY: 7}
+
+
+def test_untyped_score():
+    """A scoring play with no play_type (some in 1999 and 2000) is still a play,
+    of the type its description says"""
+    data = game(kickoff(HOME),
+                snap(np.nan, AWAY, 30, touchdown=1, td_team=AWAY,
+                     desc='1-A.Bee pass to 2-C.Dee for 30 yards, TOUCHDOWN.'),
+                snap('extra_point', AWAY, 15, down=np.nan, extra_point_result='good'))
+    assert [play['play_type'] for play in data['plays']] == ['kickoff', 'pass', 'extra_point']
+    assert data['final_score'] == {HOME: 0, AWAY: 7}
+
+
+def test_close_scores():
+    """Two scores by a team within two plays, a field goal and then the kickoff
+    returned for a touchdown, leave only the later label, so they don't overlap"""
+    data = game(snap('field_goal', HOME, 20, down=4, field_goal_result='made'),
+                kickoff(AWAY, touchdown=1, td_team=HOME),
+                snap('extra_point', HOME, 15, down=np.nan, extra_point_result='good'))
+    assert data['final_score'] == {HOME: 10, AWAY: 0}
+    assert labels(data) == [(2.5, HOME, 10)]
+
+
+def test_no_clock():
+    """A row with no clock ('BLANK PLAY') isn't a play"""
+    data = game(snap('run', AWAY, 75),
+                snap('no_play', AWAY, 75, down=2, desc='BLANK PLAY', quarter_seconds_remaining=np.nan),
+                snap('run', AWAY, 70, down=2))
+    assert len(data['plays']) == 2
 
 
 def test_touchdown_label():

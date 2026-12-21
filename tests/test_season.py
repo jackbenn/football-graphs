@@ -1,25 +1,30 @@
-"""Checks of every game of the 2018 season, using the downloaded data."""
+"""Checks of every game of each season downloaded into data/, one season per test
+id: pytest tests/test_season.py -k 2003 checks only 2003."""
 
 import pytest
 
-from football_graphs.data import add_time_column, add_yards_column, load_season
-from football_graphs.game import game_data
+from football_graphs.build import INDEX_COLUMNS
+from football_graphs.data import add_time_column, add_yards_column, in_game_order, load_season
+from football_graphs.game import COLUMNS, game_data
 
 from conftest import DATA_DIR
 
 pytestmark = pytest.mark.slow
 
+SEASONS = sorted(int(path.name[13:17]) for path in DATA_DIR.glob('play_by_play_*.csv.gz'))
 
-@pytest.fixture(scope='module')
-def games(teams):
-    """The 2018 games as {old_game_id: (rows, game_data)}"""
-    if not (DATA_DIR / 'play_by_play_2018.csv.gz').exists():
-        pytest.skip('no downloaded 2018 play-by-play in data/')
+
+@pytest.fixture(scope='module', params=SEASONS or [pytest.param(None, marks=pytest.mark.skip(
+    reason='no downloaded play-by-play in data/'))], ids=str)
+def games(request, teams):
+    """A season's games as {old_game_id: (rows, game_data)}"""
     games = {}
-    for game_id, df in load_season(2018, DATA_DIR).groupby('old_game_id'):
+    columns = list(dict.fromkeys(COLUMNS + INDEX_COLUMNS + ['old_game_id']))
+    for game_id, df in load_season(request.param, DATA_DIR, columns).groupby('old_game_id'):
         df = df.sort_values('play_id').reset_index(drop=True).copy()
         add_time_column(df)
         add_yards_column(df)
+        df = in_game_order(df)
         games[game_id] = df, game_data(df, teams)
     return games
 
@@ -51,18 +56,25 @@ def test_clock_stops(games):
 
 
 def test_win_probability(games):
-    """Every play has the home team's chance of winning"""
-    for game_id, (df, game) in games.items():
-        assert all(0 <= play['home_wp'] <= 1 for play in game['plays']), game_id
+    """Nearly every play has the home team's chance of winning: drop_win_spikes
+    takes out about one a game in 1999 and 2000, and next to none after"""
+    chances = [play['home_wp'] for df, game in games.values() for play in game['plays']]
+    assert all(0 <= chance <= 1 for chance in chances if chance is not None)
+    assert sum(chance is None for chance in chances) < len(chances) / 100
 
 
 def test_turnovers(games):
-    """Every interception and lost fumble has its spot, on the field, and
+    """Every interception and lost fumble that says where has its spot, on the field, and
     play numbers are each used once, with none skipped"""
     for game_id, (df, game) in games.items():
         marks = [play['turnover'] for play in game['plays'] if play['turnover']]
+        # the plays game_data draws, a scoring play with no play_type included
+        play = df.posteam.notna() & df.quarter_seconds_remaining.notna() & (
+            df.play_type.notna() | (df.touchdown == 1) | (df.safety == 1))
         real = df[((df.interception == 1) | (df.fumble_lost == 1)) & (df.play_type != 'no_play')
-                  & df.play_type.notna() & df.two_point_conv_result.isna()]
+                  & play & df.two_point_conv_result.isna()
+                  # a few say only that the play is under review
+                  & df.desc.str.contains('INTERCEPTED by|RECOVERED by|End Zone, Touchback')]
         assert len(marks) == len(real), game_id
         assert all(-10 <= mark['y'] <= 110 for mark in marks), game_id
         assert {mark['team'] for mark in marks} <= {game['home'], game['away']}, game_id
