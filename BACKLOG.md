@@ -353,12 +353,13 @@ moves it, which makes it a step. Goal to go puts the line at the goal line.
 
 ## [FBALL-22] An about page
 
-- **Status:** idea
+- **Status:** done
 - **Priority:** unknown
 - **Size:** multi
 - **Depends on:** none
 - **Tags:** web, docs
 - **Related:** FBALL-17
+- **Commits:** ec48291
 
 A page beside the game page, linked from it, that describes the graph and
 links to the GitHub repo. The description can come from `README.md`,
@@ -370,6 +371,15 @@ kickoff, a penalty, the clock panel. The README needs it as an image (an SVG
 or PNG in the repo), so the annotated chart is probably made once and used
 in both. Choosing the game is part of the work: a close one, with a turnover
 and some late clock management, shows the most.
+
+### Notes
+- 2026-12-21: Done:
+  `web/about.html` and `web/about.js`, linked from the game page's footer;
+  the example is the Eagles at the Bears, 2018 wild-card round (the "Double
+  Doink" game), with 11 numbered markers explained in a list. The README
+  shows the same graph as `docs/example.png`, made by
+  `scripts/example-image.sh`, with a shorter list. Feedback by email as on
+  the home page.
 
 ## [FBALL-23] Show win probability
 
