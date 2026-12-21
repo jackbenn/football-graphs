@@ -328,6 +328,15 @@ def test_win_spikes():
     assert [play['home_wp'] for play in data['plays']] == [None, 0.54, None, 0.55, 0.95, 0.96]
 
 
+def test_no_yard_line():
+    """A note with no yard line is not a play, but its timeout counts"""
+    data = game(snap('run', AWAY, 75), snap('no_play', AWAY, np.nan, down=np.nan, timeout=1,
+                                            timeout_team=AWAY, desc='One-yard difference ... Timeout #1'),
+                snap('run', AWAY, 70, down=2))
+    assert len(data['plays']) == 2
+    assert data['plays'][0]['timeouts'] == [AWAY]
+
+
 def test_try_again():
     """A try called back by a penalty, so with no result, and tried again, is no
     sign of a missing touchdown"""

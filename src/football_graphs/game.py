@@ -151,11 +151,14 @@ def game_data(df, teams):
         labels.append(dict(point, team=team, score=scores[team]))
 
     for i, row in df.iterrows():
+        # not plays: timeouts, a few with no clock ('BLANK PLAY'), and a few notes
+        # with no yard line ('One-yard difference on change of possession Timeout')
+        is_play = (pd.notna(row.play_type) and pd.notna(row.posteam)
+                   and pd.notna(row.quarter_seconds_remaining) and pd.notna(row.Position))
         # a timeout is its own row, or else on the play it follows, such as a lost challenge
-        if row.timeout == 1 and plays and not (pd.notna(row.play_type) and pd.notna(row.posteam)):
+        if row.timeout == 1 and plays and not is_play:
             plays[-1]['timeouts'].append(row.timeout_team)
-        # not plays: timeouts, and a few with no clock ('BLANK PLAY')
-        if pd.isna(row.play_type) or pd.isna(row.posteam) or pd.isna(row.quarter_seconds_remaining):
+        if not is_play:
             continue
         # posteam is the receiving team on kickoffs, even one called back by a
         # penalty (a no_play); this wants the kicking team

@@ -1,6 +1,8 @@
 """Checks of every game of each season downloaded into data/, one season per test
 id: pytest tests/test_season.py -k 2003 checks only 2003."""
 
+import json
+
 import pytest
 
 from football_graphs.build import INDEX_COLUMNS
@@ -53,6 +55,12 @@ def test_clock_stops(games):
     assert {play['stop'] for play in plays} == stops
     assert all(play['duration'] is None or play['duration'] >= 0 for play in plays)
     assert sum(play['duration'] is None for play in plays) < len(plays) / 500
+
+
+def test_json(games):
+    """Every game is strict JSON, with no NaN, as build writes it"""
+    for game_id, (df, game) in games.items():
+        json.dumps(game, allow_nan=False)
 
 
 def test_win_probability(games):
