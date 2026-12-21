@@ -189,12 +189,13 @@ cover both.
 
 ## [FBALL-18] Build the game files for past seasons
 
-- **Status:** idea
+- **Status:** done
 - **Priority:** P3
 - **Size:** session
 - **Depends on:** FBALL-12
 - **Tags:** data
 - **Related:** FBALL-10, FBALL-11
+- **Commits:** 40b670a, c120ddd
 
 Run FBALL-12's build for every past season nflverse has (1999 on), once,
 and again whenever the JSON format changes, by running its workflow by hand
@@ -202,6 +203,19 @@ and again whenever the JSON format changes, by running its workflow by hand
 laptop. Older seasons may have data quirks `game_data` hasn't met, so run
 the season-wide tests (FBALL-10) on every season built, not only 2018, and
 fix what they find.
+
+### Notes
+- 2026-12-21: Built 1999 to 2026. `tests/test_season.py` now runs on every
+  season in `data/`, one test id per season, and all 28 pass. The older data
+  needed fixes (40b670a): rows out of game order, so rows now go by the
+  clock; old team names (OAK, SD, STL) in `game_id` and descriptions, which
+  had also put some live 2018 turnover spots on the wrong side; missing
+  touchdowns; scoring plays and tries with no `play_type`; rows with no
+  clock; and win-probability spikes on 1999 and 2000 kickoffs. Two scores
+  by one team within two plays now keep only the later label. Left as they
+  are: in 1999 most plays share a clock, so most of that season's clock bars
+  are empty. Five builds first failed on a NaN, from a note row with no yard
+  line; fixed in c120ddd, and the season tests now check for strict JSON.
 
 ## [FBALL-19] Rethink the clock panel for clock management
 
