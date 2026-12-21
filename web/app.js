@@ -1,5 +1,7 @@
 // The game page: a graph of one game, always, and below it a pageable list of
 // games, most recent first, with multi-select filters for year, week and team.
+// The list starts at the latest year, and the weeks offered are those the chosen
+// years have games in.
 // The game shown is the one in the URL (?game=<game_id>), or else the most recent.
 
 import {drawClockLegend, drawGame} from './draw.js';
@@ -27,6 +29,7 @@ for (const index of await Promise.all(seasons.map(season => d3.json(`games/${sea
   games.push(...index.games.map(game => ({...game, season: String(index.season)})));
 }
 games.sort((a, b) => d3.descending(a.date, b.date) || d3.descending(a.game_id, b.game_id));
+filters.season.add(seasons.at(-1));
 
 drawClockLegend(document.getElementById('clock-legend'));
 buildFilters();
@@ -67,11 +70,12 @@ function buildFilters() {
   // each option is [value, its text in the list, its text in the summary]
   const options = {
     season: [...seasons].reverse().map(season => [season, seasonName(season), seasonName(season)]),
-    week: WEEKS.map(week => [week, /^\d/.test(week) ? `Week ${week}` : week, week]),
+    week: [...WEEKS].reverse().map(week => [week, /^\d/.test(week) ? `Week ${week}` : week, week]),
     team: Object.keys(teams).sort().map(team => [team, `${team} ${teams[team].nick}`, team]),
   };
   const names = {season: 'Year', week: 'Week', team: 'Team'};
   const single = {team: true};    // one team at a time; any number of the others
+  const updates = {};
   for (const [key, values] of Object.entries(options)) {
     const short = new Map(values.map(([value, , text]) => [value, text]));
     const details = d3.select(filtersElement).append('details').attr('class', 'filter');
@@ -85,9 +89,7 @@ function buildFilters() {
     box.append('button').attr('type', 'button').text('Clear').on('click', () => {
       filters[key].clear();
       box.selectAll('input').property('checked', false);
-      update();
-      page = 0;
-      showList();
+      changed(key);
     });
     const label = box.selectAll('label').data(values).join('label');
     label.append('input').attr('type', single[key] ? 'radio' : 'checkbox')
@@ -95,12 +97,33 @@ function buildFilters() {
       .on('change', function () {
         if (single[key]) filters[key].clear();
         this.checked ? filters[key].add(this.value) : filters[key].delete(this.value);
-        update();
-        page = 0;
-        showList();
-      });
+        changed(key);
+      })
+      .property('checked', ([value]) => filters[key].has(value));
     label.append('span').text(([, text]) => text);
+    updates[key] = update;
     update();
+  }
+  showWeeks();
+
+  function changed(key) {
+    if (key === 'season') showWeeks();
+    updates[key]();
+    page = 0;
+    showList();
+  }
+  // only the weeks the chosen years have games in, all of them for no year chosen;
+  // a chosen week that goes is no longer chosen
+  function showWeeks() {
+    const weeks = new Set(games.filter(game => filters.season.size === 0 || filters.season.has(game.season))
+      .map(game => game.week));
+    d3.select(filtersElement).selectAll('label')
+      .filter(function () { return this.querySelector('input').name === 'week'; })
+      .style('display', ([week]) => weeks.has(week) ? null : 'none')
+      .each(function ([week]) {
+        if (!weeks.has(week) && filters.week.delete(week)) this.querySelector('input').checked = false;
+      });
+    updates.week();
   }
   // close an open filter when another opens, or on a click elsewhere
   document.addEventListener('click', event => {

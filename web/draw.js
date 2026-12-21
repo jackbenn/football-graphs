@@ -187,18 +187,19 @@ export function drawGame(svg, game) {
     }
   });
 
-  drawScore(svg, game, x);
+  const markScore = drawScore(svg, game, x);
   drawClock(svg, game, x);
   const markWin = drawWinProbability(svg, game, x);
-  drawDetails(svg, game, x, x.range()[1] + right, markWin);
+  drawDetails(svg, game, x, x.range()[1] + right, play => { markScore(play); markWin(play); });
 }
 
 // each play's description, in a box left of the legend, for the play under the
 // mouse anywhere from the top of the score to the bottom of the clock bars; a
 // click pins it until the next click or Escape, and the arrow keys step a pinned
 // play back and forth. The play's column is shaded behind everything, or both its
-// columns if it was a turnover, and markWin marks it in the win probability.
-function drawDetails(svg, game, x, legendLeft, markWin) {
+// columns if it was a turnover, and mark marks it in the score and the win
+// probability.
+function drawDetails(svg, game, x, legendLeft, mark) {
   const plays = game.plays;
   const width = x(1) - x(0);
   const column = svg.insert('rect', ':first-child').attr('class', 'column')
@@ -211,7 +212,7 @@ function drawDetails(svg, game, x, legendLeft, markWin) {
   let pinned = null;    // the index in plays of the pinned play, if any
 
   const show = (i, isPinned = false) => {
-    markWin(i === null ? null : plays[i]);
+    mark(i === null ? null : plays[i]);
     if (i === null) {
       column.style('display', 'none');
       box.classed('pinned', false).classed('hint', true).attr('title', null)
@@ -282,7 +283,8 @@ function drawLineToGain(svg, game, x, y, target) {
 }
 
 // each team's score, a step after each play that scores, so that a touchdown and
-// its extra point are two steps; the quarters marked as below, but not labeled
+// its extra point are two steps; the quarters marked as below, but not labeled.
+// Returns a function that marks a play's score after it, or clears the mark for null.
 function drawScore(svg, game, x) {
   const {home, away, teams} = game;
   const most = d3.max([home, away], team => game.final_score[team]);
@@ -317,6 +319,27 @@ function drawScore(svg, game, x) {
     .attr('x', x.range()[0]).attr('y', SCORE.top)
     .attr('width', x.range()[1] - x.range()[0]).attr('height', SCORE.bottom - SCORE.top)
     .attr('fill', 'none').attr('stroke', 'black').attr('stroke-width', 0.8);
+
+  // a play's mark: a dot on each team's line, and the score after the play, the
+  // team ahead on top, beside the dots but inside the panel
+  const mark = svg.append('g').style('display', 'none');
+  const dots = mark.selectAll('circle').data([home, away]).join('circle').attr('r', 3)
+    .attr('fill', team => teams[team].color);
+  const scores = mark.selectAll('text').data([home, away]).join('text')
+    .attr('class', 'win').attr('dominant-baseline', 'central')
+    .attr('fill', team => teams[team].color);
+  return play => {
+    if (play === null) return mark.style('display', 'none');
+    const flip = x(play.play) > x.range()[1] - 120;    // no room on the right
+    const middle = Math.max(SCORE.top + 16, Math.min(SCORE.bottom - 16,
+      (y(play.score[home]) + y(play.score[away])) / 2));
+    const ahead = play.score[home] >= play.score[away] ? home : away;
+    mark.style('display', null).attr('transform', `translate(${x(play.play)},0)`);
+    dots.attr('cy', team => y(play.score[team]));
+    scores.attr('x', flip ? -10 : 10).attr('text-anchor', flip ? 'end' : 'start')
+      .attr('y', team => middle + (team === ahead ? -7 : 7))
+      .text(team => `${teams[team].nick} ${play.score[team]}`);
+  };
 }
 
 // a bar for each play of the clock time it took, hanging down to at most
